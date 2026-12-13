@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101a32">
+<meta name="description" content="افسانه جزیره‌ها؛ یک بازی سکوبازی دوبعدی فارسی با ۳ جهان، ۹ مرحله، مسیرهای مخفی و کنترل لمسی و صفحه‌کلید.">
+<meta name="application-name" content="افسانه جزیره‌ها">
+<meta property="og:type" content="website">
+<meta property="og:title" content="افسانه جزیره‌ها | بازی سکوبازی دوبعدی">
+<meta property="og:description" content="یک ماجراجویی پیکسلی در ۳ جهان و ۹ مرحله؛ مستقیم در مرورگر بازی کن.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<title>افسانه جزیره‌ها | بازی سکوبازی دوبعدی</title>
+<style>
+:root{color-scheme:dark;--ink:#f7f4e9;--muted:#b8c5d8;--gold:#ffd65a;--panel:rgba(9,17,36,.88)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#081226;color:var(--ink);font-family:Tahoma,"Segoe UI",sans-serif;touch-action:manipulation}
+body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 20%,#263d67 0,#111d39 48%,#070d1d 100%)}
+#shell{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;max-height:100vh;overflow:hidden;background:#172b4d;box-shadow:0 20px 70px #0009;border:1px solid #ffffff20}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+#mobile{position:absolute;inset:auto 0 0;display:none;justify-content:space-between;align-items:end;padding:14px;pointer-events:none;direction:ltr}
+.pad,.actions{display:flex;gap:10px;pointer-events:auto}.ctrl{width:62px;height:62px;border:1px solid #ffffff55;border-radius:18px;background:#0a1637b8;color:#fff;font-size:25px;font-weight:bold;box-shadow:inset 0 1px 0 #ffffff30,0 5px 15px #0005;touch-action:none;user-select:none}.ctrl:active,.ctrl.on{background:#ffcf4c;color:#14203b;transform:translateY(2px)}.ctrl.small{width:54px;height:54px;font-size:17px}
+#hint{position:absolute;left:12px;top:10px;font-size:11px;color:#ffffff99;direction:ltr;pointer-events:none;text-shadow:0 1px 2px #000}
+@media (pointer:coarse),(max-width:760px){#mobile{display:flex}.ctrl{width:55px;height:55px;border-radius:16px}.ctrl.small{width:48px;height:48px}}
+@media (max-height:430px){.ctrl{width:45px;height:45px}.ctrl.small{width:40px;height:40px}#mobile{padding:7px}}
+#rotate-tip{display:none;position:fixed;inset:0;z-index:20;align-items:center;justify-content:center;padding:28px;text-align:center;background:radial-gradient(ellipse at 50% 20%,#263d67 0,#111d39 48%,#070d1d 100%);color:#fff;font: bold 18px/2 Tahoma,"Segoe UI",sans-serif}
+#rotate-tip .tip-card{max-width:340px;padding:26px;border:1px solid #ffffff35;border-radius:22px;background:#0a1637e8;box-shadow:0 20px 70px #0008}
+#rotate-tip .phone{display:block;font-size:42px;margin-bottom:8px}
+@media (pointer:coarse) and (orientation:portrait) and (max-width:760px){#rotate-tip{display:flex}}
+</style>
+</head>
+<body>
+<div id="shell">
+<canvas id="game" width="960" height="540" aria-label="بازی افسانه جزیره‌ها"></canvas>
+<div id="hint">ARROWS / A D · SPACE / W · SHIFT · DOWN · P</div>
+<div id="mobile" aria-label="کنترل‌های لمسی">
+  <div class="pad"><button class="ctrl" data-key="left" aria-label="چپ">◀</button><button class="ctrl" data-key="right" aria-label="راست">▶</button></div>
+  <div class="actions"><button class="ctrl small" data-key="run" aria-label="دویدن">RUN</button><button class="ctrl small" id="mobile-pause" aria-label="توقف">Ⅱ</button><button class="ctrl" data-key="down" aria-label="پایین">▼</button><button class="ctrl" data-key="jump" aria-label="پرش">▲</button></div>
+</div>
+</div>
+<div id="rotate-tip" role="status" aria-live="polite"><div class="tip-card"><span class="phone">↻</span>برای تجربه بهتر، گوشی را افقی نگه دار و بازی را در حالت Landscape اجرا کن.</div></div>
+<script>
+(()=>{
+'use strict';
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const CW=960,CH=540,TILE=40;
+const keys={left:false,right:false,jump:false,run:false,down:false};
+let gameState='title',worldIndex=0,stageIndex=0,level=null,player=null,cameraX=0,score=0,coins=0,lives=3,timeLeft=300,lastTime=0,elapsed=0,particles=[],floatTexts=[],soundOn=true,audioCtx=null,musicTimer=null,musicStep=0,highScore=0,checkpointX=80,secretReturn=null,levelStartScore=0;
+try{highScore=Number(localStorage.getItem('islandRunnerBest')||0)}catch(e){}
+const worlds=[
+ {name:'جزیره سبز',sky1:'#74d7ec',sky2:'#d8f6df',ground:'#5aaf56',dark:'#347d46',accent:'#ffcf52',pipe:'#2eac68',enemy:'#b94d46'},
+ {name:'غار بلورین',sky1:'#243f78',sky2:'#6489bd',ground:'#697f9f',dark:'#394d72',accent:'#75e5ff',pipe:'#43b8bf',enemy:'#e17a63'},
+ {name:'قله آتشین',sky1:'#542d5d',sky2:'#dc785d',ground:'#a95d43',dark:'#713b3c',accent:'#ffdb72',pipe:'#d58b43',enemy:'#583d68'}
+];
+function randSeed(seed){let x=seed|0;return()=>{x=(x*1664525+1013904223)|0;return (x>>>0)/4294967296}}
+function makeLevel(w,s){
+ const rnd=randSeed((w+1)*9187+(s+1)*1271),width=3600+s*120+w*80,solids=[],coinsList=[],enemies=[],powerups=[],decor=[],gaps=[];
+ const gapBase=[760,1510,2350,3020],gapShift=(s%3)*36+w*18;
+ gapBase.forEach((g,i)=>{const x=g+gapShift+(i%2?25:0),gw=48+w*12+s*5;gaps.push([x,x+gw])});
+ for(let x=0;x<width;x+=TILE){if(!gaps.some(g=>x+TILE>g[0]&&x<g[1]))solids.push({x,y:470,w:TILE,h:90,type:'ground'})}
+ // Elevated stepping stones, with deliberately reachable spacing.
+ const ledges=[
+  [330,380,120],[500,330,100],[930,370,120],[1110,320,120],[1640,370,120],[1810,320,100],
+  [2180,365,130],[2540,360,120],[2720,315,100],[3160,370,140]
+ ];
+ ledges.forEach(([x,y,ww])=>solids.push({x,y,w:ww,h:18,type:'ledge'}));
+ // Pipes: one concealed warp pipe in every stage.
+ const pipeXs=[610,1290,2050,2860];
+ // Pipes are deliberately shorter so every one can be cleared with a normal jump.
+ pipeXs.forEach((x,i)=>solids.push({x,y:400,w:64,h:70,type:'pipe',secret:i===1,used:false}));
+ // Question blocks and breakable bricks.
+ const blockXs=[430,470,1010,1150,1710,2240,2600,3200];
+ blockXs.forEach((x,i)=>solids.push({x,y:300+(i%3)*28,w:38,h:38,type:i%3===2?'brick':'question',used:false,reward:(i%4===0?'power':'coin')}));
+ // Decorative background objects.
+ for(let x=120;x<width;x+=170+Math.floor(rnd()*130))decor.push({x,y:410+Math.floor(rnd()*28),kind:rnd()>.5?'bush':'flower'});
+ // Coins in lines and arcs.
+ for(let x=180;x<width-220;x+=145){const y=365-(Math.sin(x*.012)*24);coinsList.push({x,y,got:false});if(rnd()>.52)coinsList.push({x:x+34,y:y-34,got:false})}
+ // Coins above risky jumps and platforms.
+ gaps.forEach(([a,b])=>{for(let i=0;i<4;i++)coinsList.push({x:a+18+i*24,y:340-i%2*22,got:false})});
+ // Ground enemies with a gradually increasing count and speed.
+ const enemyXs=[470,880,1190,1580,1940,2290,2670,3090,3400];
+ enemyXs.slice(0,5+w+s).forEach((x,i)=>enemies.push({x:x+Math.floor(rnd()*35),y:432,w:32,h:34,vx:(i%2?1:-1)*(1.05+w*.22+s*.09),type:(w>0&&i%3===2)?'fly':'walker',baseY:350+Math.floor(rnd()*55),alive:true,phase:rnd()*6.28}));
+ // Secret room, reachable only by entering the marked pipe.
+ const roomX=width+220;
+ solids.push({x:roomX,y:450,w:600,h:90,type:'secretFloor'});
+ solids.push({x:roomX+70,y:355,w:110,h:16,type:'ledge'},{x:roomX+300,y:315,w:110,h:16,type:'ledge'});
+ solids.push({x:roomX+510,y:360,w:64,h:90,type:'pipe',secretExit:true});
+ for(let i=0;i<13;i++)coinsList.push({x:roomX+65+i*38,y: i%3===0?285:390,got:false,secret:true});
+ const goalX=width-130;
+ return {world:w,stage:s,width,solids,coins:coinsList,enemies,powerups,decor,gaps,goalX,roomX,roomEntered:false,theme:worlds[w],time:300-Math.min(90,w*22+s*7)};
+}
+function freshPlayer(x=70,y=400){return{x,y,w:30,h:42,vx:0,vy:0,grounded:false,facing:1,big:false,star:0,invuln:0,anim:0,run:false,jumpLock:false}}
+function startStage(w=worldIndex,s=stageIndex){stopMusic();worldIndex=w;stageIndex=s;level=makeLevel(w,s);player=freshPlayer();cameraX=0;timeLeft=level.time;particles=[];floatTexts=[];checkpointX=70;secretReturn=null;levelStartScore=score;gameState='playing';lastTime=performance.now();startMusic();}
+function audio(){if(!soundOn)return null;try{audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();return audioCtx}catch(e){return null}}
+function tone(freq=440,dur=.08,type='square',vol=.035,slide=0){const a=audio();if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(freq,a.currentTime);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,freq+slide),a.currentTime+dur);g.gain.setValueAtTime(vol,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+dur);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+dur)}
+function startMusic(){if(!soundOn||musicTimer)return;audio();const melody=[392,494,587,494,440,523,659,523,392,494,587,784,659,587,494,440];musicTimer=setInterval(()=>{if(!soundOn||gameState!=='playing')return;const f=melody[musicStep%melody.length];tone(f,.2,'triangle',.012);if(musicStep%4===0)tone(f/2,.28,'sine',.012);musicStep++},235)}
+function stopMusic(){if(musicTimer){clearInterval(musicTimer);musicTimer=null}}
+function sfx(name){if(!soundOn)return;if(name==='jump')tone(290,.12,'square',.04,230);if(name==='coin'){tone(740,.07,'square',.035,180);setTimeout(()=>tone(990,.08,'square',.025,80),45)}if(name==='hit')tone(150,.16,'sawtooth',.045,-80);if(name==='power'){tone(420,.12,'triangle',.04,260);setTimeout(()=>tone(680,.18,'triangle',.03,260),90)}if(name==='stomp')tone(180,.1,'square',.04,-70);if(name==='clear'){[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.18,'triangle',.04),i*120))}}
+function rectsOverlap(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+function addBurst(x,y,color,n=8){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.8)*5,life:30+Math.random()*18,color,size:3+Math.random()*3})}
+function textPop(x,y,text,color='#fff'){floatTexts.push({x,y,text,color,life:55})}
+function award(n,x,y,label){score+=n;textPop(x,y,`+${n} ${label}`,'#ffe27b')}
+function hurt(){if(player.invuln>0||player.star>0)return;if(player.big){player.big=false;player.h=42;player.y+=14;player.invuln=105;sfx('hit');addBurst(player.x+15,player.y+20,'#fff',8);return}lives--;sfx('hit');if(lives<=0){gameState='gameover';stopMusic();return}player=freshPlayer(checkpointX,380);player.invuln=130;cameraX=Math.max(0,checkpointX-260)}
+function spawnPower(x,y,type='mushroom'){level.powerups.push({x,y,w:28,h:28,vx:1.6,vy:-2.5,type,life:900})}
+function hitBlock(b){if(b.used)return;b.used=true;if(b.type==='brick'&&player.big){addBurst(b.x+19,b.y+18,'#d58b56',12);const idx=level.solids.indexOf(b);if(idx>=0)level.solids.splice(idx,1);score+=20;return}if(b.reward==='power')spawnPower(b.x+5,b.y-30,worldIndex===2?'star':'mushroom');else{coins++;award(100,b.x,b.y-10,'سکه');sfx('coin')}addBurst(b.x+19,b.y,'#ffd65a',5)}
+function warpPipe(pipe){if(pipe.secret){secretReturn={x:player.x,y:player.y};player.x=level.roomX+105;player.y=385;player.vx=0;player.vy=0;level.roomEntered=true;cameraX=Math.max(0,player.x-380);textPop(player.x,player.y-30,'مسیر مخفی!','#8ff5ff');sfx('power')}else if(pipe.secretExit&&secretReturn){player.x=secretReturn.x;player.y=secretReturn.y-5;player.vx=0;player.vy=0;secretReturn=null;cameraX=Math.max(0,player.x-380);sfx('power')}}
+function update(dt){if(gameState!=='playing')return;const step=Math.min(2,dt/16.6667);elapsed+=dt;timeLeft-=dt/1000;if(timeLeft<=0){timeLeft=0;hurt();if(gameState!=='playing')return;timeLeft=level.time*.55}
+ const p=player,wasGrounded=p.grounded;p.anim+=dt*.012;p.run=keys.run;const accel=keys.run?.72:.58,max=keys.run?6.2:4.4;
+ if(keys.left){p.vx-=accel*step;p.facing=-1}else if(keys.right){p.vx+=accel*step;p.facing=1}else p.vx*=Math.pow(.78,step);
+ p.vx=Math.max(-max,Math.min(max,p.vx));if(Math.abs(p.vx)<.08)p.vx=0;
+ // Keep jump held until key/button release; the old immediate reset cut every jump short.
+ if(keys.jump&&p.grounded&&!p.jumpLock){p.vy=keys.run?-15.0:-14.2;p.grounded=false;p.jumpLock=true;sfx('jump')}
+ if(!keys.jump){p.jumpLock=false;if(p.vy< -5)p.vy+=.18*step;}
+ if(keys.down&&p.grounded){const pipe=level.solids.find(o=>o.type==='pipe'&&(o.secret||o.secretExit)&&p.x+p.w>o.x-5&&p.x<o.x+o.w+5&&Math.abs((p.y+p.h)-o.y)<8);if(pipe){warpPipe(pipe);keys.down=false}}
+ p.vy=Math.min(14,p.vy+.62*step);
+ // Horizontal collision.
+ p.x+=p.vx*step;
+ for(const o of level.solids){if(!rectsOverlap(p,o))continue;if(p.vx>0)p.x=o.x-p.w;else if(p.vx<0)p.x=o.x+o.w;p.vx=0}
+ // Vertical collision.
+ const oldY=p.y;p.y+=p.vy*step;p.grounded=false;
+ for(const o of level.solids){if(!rectsOverlap(p,o))continue;if(p.vy>0&&oldY+p.h<=o.y+12){p.y=o.y-p.h;p.vy=0;p.grounded=true}else if(p.vy<0&&oldY>=o.y+o.h-12){p.y=o.y+o.h;p.vy=0;if(o.type==='question'||o.type==='brick')hitBlock(o)}}
+ if(p.x<0)p.x=0;
+ if(p.y>CH+150){hurt();return}
+ if(p.grounded&&p.x>checkpointX+350)checkpointX=p.x-120;
+ // Collect coins.
+ for(const c of level.coins){if(!c.got&&rectsOverlap({x:p.x,y:p.y,w:p.w,h:p.h},{x:c.x-9,y:c.y-9,w:18,h:18})){c.got=true;coins++;score+=100;sfx('coin');addBurst(c.x,c.y,'#ffe16a',7)}}
+ // Enemies.
+ for(const e of level.enemies){if(!e.alive)continue;if(e.type==='fly'){e.phase+=.045*step;e.y=e.baseY+Math.sin(e.phase)*25;e.x+=e.vx*.45*step}else{e.x+=e.vx*step;const foot={x:e.x+(e.vx>0?e.w+3:-3),y:e.y+e.h+2,w:3,h:4};const wall=level.solids.some(o=>rectsOverlap({x:e.x+(e.vx>0?e.w: -2),y:e.y+4,w:3,h:e.h-6},o));const edge=!level.solids.some(o=>foot.x>=o.x&&foot.x<=o.x+o.w&&Math.abs(foot.y-o.y)<9);if(wall||edge||e.x<0||e.x>level.width-30)e.vx*=-1}
+  if(rectsOverlap(p,e)){if(p.vy>1&&oldY+p.h<=e.y+15){e.alive=false;p.vy=-8.5;award(200,p.x,p.y,'دشمن');sfx('stomp');addBurst(e.x+16,e.y+15,'#ffb16e',10)}else if(p.star>0){e.alive=false;score+=200;addBurst(e.x+16,e.y+15,'#ffe16a',10)}else hurt()}}
+ // Powerups.
+ for(const q of level.powerups){if(q.life<=0)continue;q.life--;q.vy=Math.min(8,q.vy+.35*step);q.x+=q.vx*step;q.y+=q.vy*step;for(const o of level.solids){if(rectsOverlap(q,o)){if(q.vy>0){q.y=o.y-q.h;q.vy=0}else q.vx*=-1}}if(rectsOverlap(p,q)){q.life=0;if(q.type==='star'){p.star=600;score+=500;textPop(p.x,p.y-20,'قدرت ستاره!','#ffe16a')}else{p.big=true;p.h=56;p.y-=14;score+=500;textPop(p.x,p.y-20,'قدرت رشد!','#a6ff9a')}sfx('power');addBurst(q.x,q.y,'#fff',12)}}
+ p.star=Math.max(0,p.star-step);p.invuln=Math.max(0,p.invuln-step);
+ if(p.x>level.goalX&&p.x<level.width){score+=Math.max(0,Math.floor(timeLeft))*10;sfx('clear');gameState='clear';stopMusic();if(score>highScore){highScore=score;try{localStorage.setItem('islandRunnerBest',String(highScore))}catch(e){}}}
+ cameraX=Math.max(0,Math.min(level.roomX+700-CW,p.x-CW*.38));
+ for(const a of particles){a.x+=a.vx*step;a.y+=a.vy*step;a.vy+=.15*step;a.life-=step}particles=particles.filter(a=>a.life>0);
+ for(const t of floatTexts){t.y-=.55*step;t.life-=step}floatTexts=floatTexts.filter(t=>t.life>0);
+}
+function roundRect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}}
+function drawBackground(){const th=level?level.theme:worlds[0];const g=ctx.createLinearGradient(0,0,0,CH);g.addColorStop(0,th.sky1);g.addColorStop(1,th.sky2);ctx.fillStyle=g;ctx.fillRect(0,0,CW,CH);
+ if(worldIndex===1){for(let i=0;i<60;i++){const x=((i*173-cameraX*.18)%1100+1100)%1100-70,y=(i*67)%350;ctx.fillStyle=`rgba(190,230,255,${.12+(i%4)*.06})`;ctx.fillRect(x,y,2+(i%3),2+(i%3))}}
+ if(worldIndex===2){ctx.fillStyle='#ffb06a55';ctx.beginPath();ctx.arc(760,105,58,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffda8b';ctx.beginPath();ctx.arc(760,105,39,0,Math.PI*2);ctx.fill()}
+ // distant hills / crystal ridges
+ for(let i=0;i<8;i++){const x=i*190-(cameraX*.22%190)-30;ctx.fillStyle=worldIndex===2?'#693f59':'#ffffff20';ctx.beginPath();ctx.moveTo(x,430);ctx.lineTo(x+95,250+(i%3)*22);ctx.lineTo(x+200,430);ctx.closePath();ctx.fill()}
+ for(let i=0;i<7;i++){const x=((i*210-cameraX*.35)%1200+1200)%1200-120;const y=85+(i%3)*54;ctx.fillStyle='#ffffff38';ctx.fillRect(x,y,62,15);ctx.fillRect(x+14,y-10,32,12);ctx.fillRect(x+24,y+12,30,8)}
+}
+function drawGround(o){const th=level.theme;ctx.fillStyle=th.ground;ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle=th.dark;ctx.fillRect(o.x,o.y,o.w,7);for(let x=o.x+4;x<o.x+o.w;x+=20){ctx.fillStyle='#ffffff20';ctx.fillRect(x,o.y+12,9,3);ctx.fillStyle='#00000015';ctx.fillRect(x+8,o.y+25,8,4)}}
+function drawPipe(o){const c=level.theme.pipe;ctx.fillStyle='#00000025';ctx.fillRect(o.x+8,o.y+o.h-2,o.w,o.h>90?5:3);ctx.fillStyle=c;ctx.fillRect(o.x+8,o.y+10,o.w-16,o.h-10);ctx.fillRect(o.x,o.y,o.w,22);ctx.fillStyle='#ffffff35';ctx.fillRect(o.x+7,o.y+3,8,o.h-8);ctx.fillStyle='#00000020';ctx.fillRect(o.x+o.w-11,o.y+24,5,o.h-26);if(o.secret){ctx.fillStyle='#d9ffff';ctx.fillRect(o.x+27,o.y-8,8,5);ctx.fillRect(o.x+30,o.y-12,3,4)}}
+function drawBlock(o){if(o.type==='question'){ctx.fillStyle=o.used?'#987a4b':'#f3b63f';ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle=o.used?'#725a3c':'#ffe18a';ctx.fillRect(o.x+3,o.y+3,o.w-6,5);ctx.fillStyle='#8c512e';ctx.font='bold 27px monospace';ctx.textAlign='center';ctx.fillText(o.used?'·':'?',o.x+19,o.y+29);ctx.fillStyle='#fff0b0';ctx.fillRect(o.x+5,o.y+o.h-5,o.w-10,2)}else if(o.type==='brick'){ctx.fillStyle='#a85f42';ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle='#e49a65';ctx.fillRect(o.x+3,o.y+3,o.w-6,4);ctx.strokeStyle='#6e3c36';ctx.lineWidth=2;ctx.strokeRect(o.x+1,o.y+1,o.w-2,o.h-2);ctx.beginPath();ctx.moveTo(o.x,o.y+19);ctx.lineTo(o.x+o.w,o.y+19);ctx.moveTo(o.x+19,o.y);ctx.lineTo(o.x+19,o.y+19);ctx.moveTo(o.x+9,o.y+19);ctx.lineTo(o.x+9,o.y+o.h);ctx.moveTo(o.x+29,o.y+19);ctx.lineTo(o.x+29,o.y+o.h);ctx.stroke() }else{ctx.fillStyle='#6f879d';ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle='#b9d1e4';ctx.fillRect(o.x,o.y,o.w,4)}}
+function drawCoin(c){if(c.got)return;const wob=Math.sin(elapsed*.009+c.x)*2.5;ctx.fillStyle='#a76b21';ctx.beginPath();ctx.ellipse(c.x-cameraX,c.y,8,12+wob,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffe16b';ctx.beginPath();ctx.ellipse(c.x-cameraX-1,c.y-1,5,9+wob,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff4bd';ctx.fillRect(c.x-cameraX-2,c.y-6,2,7)}
+function drawEnemy(e){if(!e.alive)return;const x=e.x,y=e.y;if(e.type==='fly'){ctx.fillStyle='#49375d';ctx.fillRect(x+5,y+9,22,18);ctx.fillStyle='#fff';ctx.fillRect(x+9,y+13,5,5);ctx.fillRect(x+21,y+13,5,5);ctx.fillStyle='#382a48';ctx.fillRect(x+3,y+1,11,7);ctx.fillRect(x+20,y+1,11,7);ctx.fillStyle='#f8c5a5';ctx.fillRect(x+12,y+23,9,4)}else{ctx.fillStyle='#00000025';ctx.fillRect(x+3,y+31,27,4);ctx.fillStyle=level.theme.enemy;ctx.fillRect(x+3,y+7,26,23);ctx.fillStyle='#f5d6b7';ctx.fillRect(x+6,y+14,8,7);ctx.fillRect(x+20,y+14,7,7);ctx.fillStyle='#222';ctx.fillRect(x+10,y+16,3,4);ctx.fillRect(x+22,y+16,3,4);ctx.fillStyle='#593e37';ctx.fillRect(x+5,y+29,9,5);ctx.fillRect(x+20,y+29,9,5)}}
+function drawPower(q){if(q.life<=0)return;const x=q.x;ctx.fillStyle=q.type==='star'?'#ffdf55':'#9ae66d';ctx.fillRect(x+3,q.y+4,22,21);ctx.fillStyle='#fff7d1';ctx.fillRect(x+7,q.y+7,5,5);ctx.fillStyle='#31533b';ctx.fillRect(x+17,q.y+7,4,5);ctx.fillStyle='#fff';ctx.fillRect(x+10,q.y+20,10,3);if(q.type==='star'){ctx.fillStyle='#fff';ctx.fillRect(x+12,q.y-2,4,5);ctx.fillRect(x+1,q.y+11,4,4);ctx.fillRect(x+24,q.y+11,4,4)}}
+function drawPlayer(){const p=player;if(!p)return;if(p.invuln>0&&Math.floor(elapsed/75)%2===0)return;const x=Math.round(p.x-cameraX),y=Math.round(p.y);const coat=p.star>0?(Math.floor(elapsed/70)%2?'#fff16c':'#67f1ff'):'#e75b4b';ctx.fillStyle='#00000025';ctx.fillRect(x+2,y+p.h-2,p.w,5);
+ // Original pixel adventurer sprite, deliberately unlike Mario's character design.
+ ctx.fillStyle='#27314b';ctx.fillRect(x+6,y+2,18,8);ctx.fillStyle='#e9b88c';ctx.fillRect(x+7,y+8,17,14);ctx.fillStyle='#3c2d35';ctx.fillRect(x+6,y+6,5,12);ctx.fillRect(x+21,y+7,5,11);ctx.fillStyle='#202b45';ctx.fillRect(x+8,y+12,3,4);ctx.fillRect(x+20,y+12,3,4);ctx.fillStyle='#fff';ctx.fillRect(x+9,y+12,2,2);ctx.fillRect(x+20,y+12,2,2);
+ ctx.fillStyle=coat;ctx.fillRect(x+4,y+22,p.w-8,p.h-29);ctx.fillStyle='#f2bd55';ctx.fillRect(x+4,y+24,p.w-8,5);ctx.fillStyle='#243451';ctx.fillRect(x+3,y+p.h-10,11,9);ctx.fillRect(x+17,y+p.h-10,11,9);ctx.fillStyle='#f5d18c';ctx.fillRect(x+1,y+26,5,10);ctx.fillRect(x+24,y+26,5,10);if(p.big){ctx.fillStyle='#fff';ctx.fillRect(x+3,y+34,24,3)}}
+function drawDecor(){for(const d of level.decor){const x=d.x;if(x<cameraX-50||x>cameraX+CW+50)continue;if(d.kind==='bush'){ctx.fillStyle=level.theme.dark;ctx.fillRect(x,d.y,38,19);ctx.fillRect(x+7,d.y-9,24,15);ctx.fillStyle='#ffffff25';ctx.fillRect(x+9,d.y-6,7,3)}else{ctx.fillStyle='#347b4a';ctx.fillRect(x+8,d.y,4,15);ctx.fillStyle='#ffdc78';ctx.fillRect(x+3,d.y-3,13,9);ctx.fillStyle='#fff';ctx.fillRect(x+7,d.y-1,5,5)}}}
+function drawGoal(){const x=level.goalX;ctx.fillStyle='#e8f0d7';ctx.fillRect(x,260,7,210);ctx.fillStyle='#ffd75e';ctx.fillRect(x+7,270,54,30);ctx.fillStyle='#a34e43';ctx.fillRect(x+7,270,8,30);ctx.fillStyle='#fff';ctx.fillRect(x+2,250,18,12);ctx.fillStyle='#435b4d';ctx.fillRect(x-9,465,28,5)}
+function drawHUD(){ctx.fillStyle='#08152bcc';ctx.fillRect(0,0,CW,54);ctx.fillStyle='#fff';ctx.textAlign='right';ctx.font='bold 18px Tahoma';ctx.fillText(`امتیاز ${score.toString().padStart(6,'0')}`,CW-24,23);ctx.font='13px Tahoma';ctx.fillStyle='#ffdf74';ctx.fillText(`● ${coins}`,CW-24,43);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 16px Tahoma';ctx.fillText(`${level.theme.name}  ·  مرحله ${stageIndex+1}/3`,CW/2,23);ctx.font='12px Tahoma';ctx.fillStyle='#d7e5f6';ctx.fillText(`زمان ${Math.ceil(timeLeft)}`,CW/2,43);ctx.textAlign='left';ctx.fillStyle='#fff';ctx.font='bold 15px Tahoma';ctx.fillText(`جان ${'♥ '.repeat(Math.max(0,lives))}`,24,23);ctx.font='12px Tahoma';ctx.fillStyle='#ffe38a';ctx.fillText(`بهترین ${highScore}`,24,43)}
+function overlay(title,subtitle,lines=[]){ctx.fillStyle='#071126b9';ctx.fillRect(0,0,CW,CH);roundRect(220,105,520,330,22,'#111f3bea','#ffffff45');ctx.textAlign='center';ctx.fillStyle='#ffdc71';ctx.font='bold 38px Tahoma';ctx.fillText(title,CW/2,170);ctx.fillStyle='#fff';ctx.font='17px Tahoma';ctx.fillText(subtitle,CW/2,212);ctx.font='14px Tahoma';lines.forEach((line,i)=>{ctx.fillStyle=i===0?'#9ee7ff':'#dce7f5';ctx.fillText(line,CW/2,260+i*30)});ctx.fillStyle='#ffdf74';ctx.font='bold 15px Tahoma';ctx.fillText('برای ادامه کلیک کن یا کلید Enter را بزن',CW/2,395)}
+function render(){drawBackground();if(level){ctx.save();ctx.translate(-cameraX,0);drawDecor();for(const o of level.solids){if(o.x+o.w<cameraX-80||o.x>cameraX+CW+80)continue;if(o.type==='ground'||o.type==='secretFloor')drawGround(o);else if(o.type==='pipe')drawPipe(o);else drawBlock(o)}drawGoal();for(const c of level.coins)drawCoin(c);for(const e of level.enemies)drawEnemy(e);for(const q of level.powerups)drawPower(q);ctx.restore();drawPlayer();for(const a of particles){ctx.globalAlpha=Math.max(0,a.life/35);ctx.fillStyle=a.color;ctx.fillRect(a.x-cameraX,a.y,a.size,a.size)}ctx.globalAlpha=1;for(const t of floatTexts){ctx.globalAlpha=Math.min(1,t.life/20);ctx.fillStyle=t.color;ctx.font='bold 14px Tahoma';ctx.textAlign='center';ctx.fillText(t.text,t.x-cameraX,t.y)}ctx.globalAlpha=1;drawHUD()}
+ if(gameState==='title'){overlay('افسانه جزیره‌ها','یک ماجراجویی سکوبازی با ۳ جهان و ۹ مرحله',['سکه جمع کن، دشمن‌ها را پشت سر بگذار و مسیرهای مخفی را پیدا کن','حرکت: ← → یا A / D     پرش: Space / W     دویدن: Shift','روی موبایل از دکمه‌های لمسی استفاده کن'])}
+ if(gameState==='paused'){overlay('بازی متوقف شد','برای بازگشت P یا Enter را بزن',['P: ادامه بازی     R: شروع دوباره مرحله','صدا: کلید M'])}
+ if(gameState==='clear'){overlay('مرحله با موفقیت تمام شد!',`امتیاز فعلی: ${score}  |  سکه‌ها: ${coins}`,['برای رفتن به مرحله بعد Enter را بزن'])}
+ if(gameState==='gameover'){overlay('پایان بازی',`امتیاز نهایی: ${score}`,['Enter: شروع دوباره از جهان اول','بهترین امتیاز: '+highScore])}
+ if(gameState==='win'){overlay('قهرمان جزیره‌ها شدی!',`امتیاز نهایی: ${score}`,['هر ۹ مرحله را کامل کردی. Enter برای بازی دوباره'])}
+}
+function nextStage(){if(stageIndex<2){startStage(worldIndex,stageIndex+1)}else if(worldIndex<2){startStage(worldIndex+1,0)}else{gameState='win';stopMusic();if(score>highScore){highScore=score;try{localStorage.setItem('islandRunnerBest',String(highScore))}catch(e){}}}}
+function actionStart(){if(gameState==='title'||gameState==='gameover'||gameState==='win'){score=0;coins=0;lives=3;startStage(0,0)}else if(gameState==='clear'){nextStage()}else if(gameState==='paused'){gameState='playing';lastTime=performance.now();startMusic()}}
+function keyDown(e){const k=e.key.toLowerCase();if(['arrowleft','arrowright','arrowup','arrowdown',' ','shift'].includes(k))e.preventDefault();if(k==='arrowleft'||k==='a')keys.left=true;if(k==='arrowright'||k==='d')keys.right=true;if(k==='arrowdown'||k==='s')keys.down=true;if(k===' '||k==='arrowup'||k==='w'){if(!keys.jump)keys.jump=true}if(k==='shift')keys.run=true;if(k==='p'||k==='escape'){if(gameState==='playing')gameState='paused';else if(gameState==='paused'){gameState='playing';lastTime=performance.now();startMusic()}}if(k==='r'&&level)startStage(worldIndex,stageIndex);if(k==='m'){soundOn=!soundOn;if(soundOn){audio();if(gameState==='playing')startMusic()}else stopMusic()}if(k==='enter'){if(gameState!=='playing')actionStart()}}
+function keyUp(e){const k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')keys.left=false;if(k==='arrowright'||k==='d')keys.right=false;if(k==='arrowdown'||k==='s')keys.down=false;if(k===' '||k==='arrowup'||k==='w')keys.jump=false;if(k==='shift')keys.run=false}
+window.addEventListener('keydown',keyDown);window.addEventListener('keyup',keyUp);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(gameState==='playing')gameState='paused'});
+canvas.addEventListener('pointerdown',()=>{if(gameState!=='playing')actionStart();else audio()});
+document.querySelectorAll('.ctrl[data-key]').forEach(btn=>{const key=btn.dataset.key;const on=e=>{e.preventDefault();audio();keys[key]=true;btn.classList.add('on')};const off=e=>{e.preventDefault();keys[key]=false;btn.classList.remove('on')};btn.addEventListener('pointerdown',on);btn.addEventListener('pointerup',off);btn.addEventListener('pointercancel',off);btn.addEventListener('pointerleave',off)});
+const mobilePause=document.getElementById('mobile-pause');mobilePause.addEventListener('pointerdown',e=>{e.preventDefault();audio();if(gameState==='playing'){gameState='paused';stopMusic()}else if(gameState==='paused'){gameState='playing';lastTime=performance.now();startMusic()}});
+function frame(now){const dt=Math.min(40,now-(lastTime||now));if(gameState==='playing')update(dt);lastTime=now;render();requestAnimationFrame(frame)}
+// Build the first world for the title-screen background; gameplay starts on Enter/click.
+level=makeLevel(0,0);player=freshPlayer();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
